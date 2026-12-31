@@ -34,17 +34,20 @@ export default function GoogleText({
   text,
   target,
   fallback,
+  fallbackLang,
   className,
 }: {
   text: string;
   target: Locale;
   fallback?: string;
+  fallbackLang?: Locale;
   className?: string;
 }) {
   const key = `${target}:${text}`;
   const [translation, setTranslation] = useState<TranslationState | null>(null);
-  const display =
-    translation?.key === key ? translation.value : (fallback ?? text);
+  const translated = translation?.key === key;
+  const display = translated ? translation.value : (fallback ?? text);
+  const displayLang = translated ? target : (fallbackLang ?? target);
 
   useEffect(() => {
     let active = true;
@@ -65,8 +68,8 @@ export default function GoogleText({
   return (
     <span
       className={className}
-      lang={target}
-      dir={target === "ar" ? "rtl" : "ltr"}
+      lang={displayLang}
+      dir={displayLang === "ar" ? "rtl" : "ltr"}
     >
       {display}
     </span>

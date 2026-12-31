@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { T, type Locale, useLanguage } from "@/app/providers/LanguageProvider";
+import { useLanguage, type Locale } from "@/app/providers/LanguageProvider";
 import GoogleText from "@/app/shared/GoogleText";
+
 export type Permit = {
   _id?: string;
   permitID?: string;
@@ -23,15 +24,80 @@ export type Permit = {
 };
 
 type TextPair = { en: string; ar: string };
-type Field = { label: TextPair; value?: string };
+type Value = {
+  value?: string;
+  preserve?: boolean;
+  translations?: Record<string, string>;
+};
+type Field = Value & { label: TextPair };
 type Section = { title: TextPair; fields: Field[] };
 type ViewError = "network" | "not_found" | null;
 
-function Value({ value, locale }: { value?: string; locale: Locale }) {
-  const text = value?.trim();
-  if (!text) return <>—</>;
+const permitTypes = {
+  work: "عمل",
+  "ajeer contract permit": "تصريح تعاقد أجير",
+  "employee contract permit": "تصريح تعاقد أجير",
+  "employe contact permit": "تصريح تعاقد أجير",
+  "employer contact permit": "تصريح تعاقد أجير",
+  temporary: "مؤقت",
+};
 
-  return <GoogleText text={text} target={locale} fallback={text} />;
+const nationalities = {
+  bangladeshi: "بنغلاديشي",
+  egyptian: "مصري",
+  filipino: "فلبيني",
+  indian: "هندي",
+  nepali: "نيبالي",
+  pakistani: "باكستاني",
+  saudi: "سعودي",
+  sudanese: "سوداني",
+  yemeni: "يمني",
+};
+
+const professions = {
+  driver: "سائق",
+  "loading and unloading agent": "عامل تحميل وتنزيل",
+  "loading and unloading worker": "عامل تحميل وتنزيل",
+  "loading and uploading": "عامل تحميل وتنزيل",
+};
+
+const genders = { male: "ذكر", female: "أنثى" };
+const establishmentNames = { ajeer: "أجير", ajir: "أجير" };
+
+function PermitValue({
+  value,
+  preserve,
+  translations,
+  locale,
+  useGoogle,
+}: Value & {
+  locale: Locale;
+  useGoogle: boolean;
+}) {
+  const text = value?.trim();
+  if (!text) return <>-</>;
+
+  if (preserve) {
+    return (
+      <bdi dir="ltr" translate="no" className="notranslate">
+        {text}
+      </bdi>
+    );
+  }
+
+  const key = text.toLowerCase();
+  const localized =
+    locale === "ar" && translations && Object.hasOwn(translations, key)
+      ? translations[key]
+      : undefined;
+
+  if (localized) return <bdi>{localized}</bdi>;
+
+  const containsArabic = /\p{Script=Arabic}/u.test(text);
+  const source = containsArabic ? "ar" : "en";
+  if (!useGoogle || source === locale) return <bdi lang={source}>{text}</bdi>;
+
+  return <GoogleText text={text} target={locale} fallbackLang={source} />;
 }
 
 export default function PermitVerificationView({
@@ -41,36 +107,23 @@ export default function PermitVerificationView({
   permit: Permit | null;
   error: ViewError;
 }) {
-  const { locale, isArabic } = useLanguage();
+  const { locale, isArabic, isGoogleTranslated } = useLanguage();
+  const dir = isArabic ? "rtl" : "ltr";
 
   if (error || !permit) {
-    const notFound = error === "not_found" || (!error && !permit);
+    const message =
+      error === "network"
+        ? { en: "Could not connect to the permits server.", ar: "تعذّر الاتصال بخادم التصاريح." }
+        : { en: "Permit not found.", ar: "لم يتم العثور على التصريح." };
     return (
-      <main
-        lang={locale}
-        dir="ltr"
-        className="min-h-screen bg-[#f5f6f6] p-4 text-base text-right text-[#173b32] sm:p-6"
-      >
+      <section lang={locale} dir={dir} className="min-h-[60vh] p-5">
         <div className="mx-auto max-w-3xl">
-          <div className="alert alert-error">
-            <T
-              en={
-                notFound
-                  ? "Permit not found."
-                  : "Could not connect to the permits server."
-              }
-              ar={
-                notFound
-                  ? "لم يتم العثور على التصريح."
-                  : "تعذّر الاتصال بخادم التصاريح."
-              }
-            />
-          </div>
+          <div className="alert alert-error">{message[locale]}</div>
           <Link href="/" className="link link-primary mt-4 inline-block">
-            <T en="Go back" ar="العودة" />
+            {isArabic ? "العودة" : "Go back"}
           </Link>
         </div>
-      </main>
+      </section>
     );
   }
 
@@ -78,232 +131,105 @@ export default function PermitVerificationView({
     {
       title: { en: "Permit data", ar: "بيانات التصريح" },
       fields: [
-        {
-          label: { en: "Type of permit", ar: "نوع التصريح" },
-          value: permit.permitType,
-        },
-        {
-          label: { en: "Permit number", ar: "رقم التصريح" },
-          value: permit.permitNumber,
-        },
-        {
-          label: { en: "Declaration expiry date", ar: "تاريخ انتهاء التصريح" },
-          value: permit.endDate,
-        },
-        {
-          label: { en: "Declaration start date", ar: "تاريخ بداية التصريح" },
-          value: permit.startDate,
-        },
+        { label: { en: "Permit number", ar: "رقم التصريح" }, value: permit.permitNumber, preserve: true },
+        { label: { en: "Type of permit", ar: "نوع التصريح" }, value: permit.permitType, translations: permitTypes },
+        { label: { en: "Declaration start date", ar: "تاريخ بداية التصريح" }, value: permit.startDate, preserve: true },
+        { label: { en: "Declaration expiry date", ar: "تاريخ انتهاء التصريح" }, value: permit.endDate, preserve: true },
       ],
     },
     {
       title: { en: "Employee data", ar: "بيانات العامل" },
       fields: [
-        {
-          label: { en: "ID/Residence number", ar: "رقم الهوية / الإقامة" },
-          value: permit.iqamaNumber,
-        },
-        {
-          label: { en: "Name of the worker", ar: "اسم العامل" },
-          value: permit.workerName,
-        },
-        { label: { en: "Profession", ar: "المهنة" }, value: permit.profession },
-        {
-          label: { en: "Nationality", ar: "الجنسية" },
-          value: permit.nationality,
-        },
-        {
-          label: { en: "Date of birth", ar: "تاريخ الميلاد" },
-          value: permit.birthDate,
-        },
-        { label: { en: "Sex", ar: "الجنس" }, value: permit.gender },
+        { label: { en: "Name of the worker", ar: "اسم العامل" }, value: permit.workerName, preserve: true },
+        { label: { en: "ID/Residence number", ar: "رقم الهوية / الإقامة" }, value: permit.iqamaNumber, preserve: true },
+        { label: { en: "Nationality", ar: "الجنسية" }, value: permit.nationality, translations: nationalities },
+        { label: { en: "Profession", ar: "المهنة" }, value: permit.profession, translations: professions },
+        { label: { en: "Sex", ar: "الجنس" }, value: permit.gender, translations: genders },
+        { label: { en: "Date of birth", ar: "تاريخ الميلاد" }, value: permit.birthDate, preserve: true },
       ],
     },
     {
       title: { en: "Facility data", ar: "بيانات المنشأة" },
       fields: [
+        { label: { en: "Establishment number", ar: "رقم المنشأة" }, value: permit.companyNumber, preserve: true },
         {
           label: { en: "Name of establishment", ar: "اسم المنشأة" },
           value: permit.companyName,
-        },
-        {
-          label: { en: "Establishment number", ar: "رقم المنشأة" },
-          value: permit.companyNumber,
+          translations: establishmentNames,
         },
       ],
     },
   ];
 
-  const valid = ["valid", "active", "valid/active", "ساري"].includes(
-    permit.status?.trim().toLowerCase() ?? "",
-  );
-
-  const statusClass = valid
-    ? "bg-[#e4f3e9] text-[#126a4d]"
-    : "bg-[#eef1ef] text-[#485b53]";
+  const status = permit.status?.trim().toLowerCase().replace(/\s*\/\s*/g, "/") ?? "";
+  const valid = ["valid", "active", "valid/active", "active/valid", "ساري", "فعال", "فعّال", "ساري/فعال", "ساري/فعّال"].includes(status);
 
   return (
-    <main
-      lang={locale}
-      dir="ltr"
-      className="min-h-screen bg-[#f5f6f6] px-3 py-4 text-base text-right text-[#173b32] sm:px-5 sm:py-6"
-    >
-      <div className="mx-auto w-full max-w-[1040px]">
-        {/* Mobile view */}
-        <div className="md:hidden">
-          <div className="overflow-hidden border border-[#cbd2d8] bg-white text-[#173b32]">
-            <header className="border-b border-[#cbd2d8] text-center">
-              <div className="flex min-h-[72px] items-center justify-center gap-3 border-b border-[#cbd2d8] px-3">
-                <Image
-                  src="/4.png"
-                  alt={
-                    isArabic
-                      ? "وزارة الموارد البشرية والتنمية الاجتماعية"
-                      : "Ministry of Human Resources and Social Development"
-                  }
-                  width={308}
-                  height={114}
-                  className="h-auto w-[112px] object-contain"
+    <section lang={locale} dir={dir} className="px-3 py-6 font-sans text-[#18232b] sm:px-6 sm:py-9">
+      <article className="mx-auto max-w-[1024px] overflow-hidden rounded-sm border border-[#c8d0d5] bg-[#fbfcfc] [--permit-rule:#c8d0d5]">
+        <header
+          dir="ltr"
+          className="grid items-stretch border-b border-(--permit-rule) text-center md:grid-cols-[21%_1fr_29%]"
+        >
+          <div className="order-3 grid place-items-center px-3 pb-4 text-[17px]/[1.5] font-bold md:order-1 md:border-r md:border-(--permit-rule) md:py-4">
+            <span dir={dir} className={valid ? "text-[#12684d]" : "text-slate-600"}>
+              {valid ? (isArabic ? "ساري / فعال" : "Valid/Active") : (
+                <PermitValue
+                  value={permit.status}
+                  translations={{ expired: "منتهي", inactive: "غير فعال" }}
+                  locale={locale}
+                  useGoogle={isGoogleTranslated}
                 />
-                <Image
-                  src="/5.png"
-                  alt={isArabic ? "أجير" : "Ajir"}
-                  width={180}
-                  height={152}
-                  className="h-auto w-[58px] object-contain"
-                />
-              </div>
+              )}
+            </span>
+          </div>
+          <h1 dir={dir} className="order-2 grid place-items-center px-4 py-4 text-[24px]/[1.35] font-bold md:text-[30px]/[1.35]">
+            {isArabic ? "التحقق من تصريح أجير" : "Checking the employee's permit"}
+          </h1>
+          <div className="order-1 flex items-center justify-center gap-4 px-4 pt-4 md:order-3 md:min-h-[122px] md:border-l md:border-(--permit-rule) md:py-4">
+            <Image src="/4.png" alt={isArabic ? "وزارة الموارد البشرية والتنمية الاجتماعية" : "Ministry of Human Resources and Social Development"} width={308} height={114} className="h-auto w-[128px] min-w-0 object-contain md:w-[158px]" />
+            <Image src="/5.png" alt={isArabic ? "أجير" : "Ajeer"} width={180} height={152} className="h-auto w-[64px] min-w-0 object-contain md:w-[74px]" />
+          </div>
+        </header>
 
-              <h1 className="border-b border-[#cbd2d8] px-3 py-3 text-center text-base font-semibold text-slate-950">
-                <T
-                  en="Checking the employee's permit"
-                  ar="التحقق من تصريح أجير"
-                />
-              </h1>
-
-              <div className="flex min-h-[44px] items-center justify-center px-3 py-2 text-center">
-                <span
-                  className={`rounded-full px-3 py-1 text-center text-base font-semibold ${statusClass}`}
-                >
-                  <Value value={permit.status} locale={locale} />
-                </span>
-              </div>
-            </header>
-
-            <div className="px-3 pb-5 pt-5">
-              <p className="mb-5 text-center text-base text-[#173b32]">
-                <T
-                  en="The permit has been successfully verified."
-                  ar="تم التحقق من التصريح بنجاح."
-                />
-              </p>
-
-              <div className="text-right">
-                {sections.map((section) => (
-                  <section key={section.title.en}>
-                    <h2 className="border border-[#cbd2d8] bg-[#e9eeee] px-3 py-3 text-right text-base font-semibold text-[#173b32]">
-                      <T en={section.title.en} ar={section.title.ar} />
-                    </h2>
-
-                    <dl className="grid grid-cols-1 text-right">
-                      {section.fields.map((field) => (
-                        <div
-                          key={field.label.en}
-                          className="grid grid-cols-1 border-x border-b border-[#cbd2d8] text-right"
-                        >
-                          <dt className="flex items-center justify-end bg-[#e9eeee] px-3 py-2.5 text-right text-base text-[#173b32]">
-                            <T en={field.label.en} ar={field.label.ar} />
-                          </dt>
-                          <dd className="flex min-w-0 items-center justify-end break-words bg-[#fcfcfc] px-3 py-2.5 text-right text-base font-medium text-[#173b32]">
-                            <Value value={field.value} locale={locale} />
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </section>
-                ))}
-              </div>
-            </div>
+        <div className="px-3 pb-3 sm:px-4 sm:pb-4">
+          <p className="pt-8 pb-7 text-center text-[15px]/[1.9] md:pt-15 md:pb-10 md:text-[18px]/[1.9]">
+            {isArabic ? "تم التحقق من التصريح بنجاح" : "The permit has been successfully verified."}
+          </p>
+          <div className="border border-(--permit-rule)">
+            {sections.map(({ title, fields }) => (
+              <section key={title.en} className="border-t border-(--permit-rule) first:border-t-0">
+                <h2 className="bg-[#e7edef] px-2 py-3 text-center text-[17px]/[1.45] font-bold md:py-3.5 md:text-[19px]/[1.45]">
+                  {title[locale]}
+                </h2>
+                <dl dir="rtl" className="grid text-[15px]/[1.45] md:grid-cols-2 md:text-[17px]/[1.45]">
+                  {fields.map((field) => (
+                    <div
+                      key={field.label.en}
+                      className="grid grid-cols-2 border-t border-(--permit-rule) md:even:border-s"
+                    >
+                      <dt className="grid content-center bg-[#edf1f2] px-2.5 py-2.5 text-right md:px-3">
+                        <span dir={dir}>
+                          {field.label[locale]}
+                        </span>
+                      </dt>
+                      <dd dir={dir} className="grid min-w-0 place-items-center border-r border-(--permit-rule) px-2.5 py-2.5 text-center font-bold wrap-anywhere md:px-3">
+                        <PermitValue
+                          value={field.value}
+                          preserve={field.preserve}
+                          translations={field.translations}
+                          locale={locale}
+                          useGoogle={isGoogleTranslated}
+                        />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
           </div>
         </div>
-
-        {/* Laptop / desktop view */}
-        <div className="hidden md:block">
-          <div className="overflow-hidden border border-[#cbd2d8] bg-white text-[#173b32]">
-            <header
-              dir="ltr"
-              className="grid grid-cols-1 border-b border-[#cbd2d8] md:grid-cols-[22%_48%_30%]"
-            >
-              <div className="order-3 flex min-h-[128px] items-center justify-center gap-4 px-3">
-                <Image
-                  src="/4.png"
-                  alt={
-                    isArabic
-                      ? "وزارة الموارد البشرية والتنمية الاجتماعية"
-                      : "Ministry of Human Resources and Social Development"
-                  }
-                  width={308}
-                  height={114}
-                  className="h-auto w-[145px] object-contain"
-                />
-                <Image
-                  src="/5.png"
-                  alt={isArabic ? "أجير" : "Ajir"}
-                  width={180}
-                  height={152}
-                  className="h-auto w-[76px] object-contain"
-                />
-              </div>
-              <h1 className="order-2 flex min-h-[128px] items-center justify-center border-r border-[#cbd2d8] px-3 py-3 text-center text-3xl font-semibold text-slate-950">
-                <T
-                  en="Checking the employee's permit"
-                  ar="التحقق من تصريح العامل"
-                />
-              </h1>
-              <div className="order-1 flex min-h-[128px] items-center justify-center border-r border-[#cbd2d8] px-3 py-2 text-center">
-                <span
-                  className={`rounded-full px-3 py-1 text-center text-base font-semibold ${statusClass}`}
-                >
-                  <Value value={permit.status} locale={locale} />
-                </span>
-              </div>
-            </header>
-
-            <div className="px-[17px] pb-7 pt-8">
-              <p className="mb-8 text-center text-base text-[#173b32]">
-                <T
-                  en="The permit has been successfully verified."
-                  ar="تم التحقق من التصريح بنجاح."
-                />
-              </p>
-              <div className="space-y-5">
-                {sections.map((section) => (
-                  <section key={section.title.en}>
-                    <h2 className="border text-xl border-[#cbd2d8] bg-[#e9eeee] px-3 py-3 text-center text-base font-semibold text-[#173b32]">
-                      <T en={section.title.en} ar={section.title.ar} />
-                    </h2>
-                    <dl className="grid grid-cols-2">
-                      {section.fields.map((field) => (
-                        <div
-                          key={field.label.en}
-                          className="grid grid-cols-2 border-x border-b border-[#cbd2d8]"
-                        >
-                          <dt className="order-2 flex items-center justify-center bg-[#e9eeee] px-3 py-2.5 text-center text-base text-lg text-[#173b32]">
-                            <T en={field.label.en} ar={field.label.ar} />
-                          </dt>
-                          <dd className="order-1 flex min-w-0 items-center justify-center break-words bg-[#fcfcfc] px-3 py-2.5 text-center text-base text-lg font-medium text-[#173b32]">
-                            <Value value={field.value} locale={locale} />
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </section>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </main>
+      </article>
+    </section>
   );
 }
